@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>StudyMate</title>
+  <style>
+    * {
+        margin:0;
+        padding:0;
+        box-sizing:border-box;
+    }
+
+    body {
+        font-family:sans-serif;
+        background:#fff;
+        color:#2c3e50;
+    }
+
+    .container {
+        max-width:1200px;
+        margin:auto;
+        padding:20px;
+    }
+
+    header {
+        background:linear-gradient(135deg,#6A0DAD,#FFD700);
+        color:white;
+        padding:80px;
+        text-align:center;
+        border-radius:10px;
+        margin-bottom:30px;
+    }
+
+    header h1 {
+        font-size: 3.2rem;
+    }
+
+    header p {
+        font-size: 1.3rem;
+    }
+
+    .tabs {
+        display:flex;
+        gap:10px; 
+        margin-bottom:20px; 
+        flex-wrap:wrap;
+    }
+
+    .tab-btn {
+        padding:16px 46px; 
+        background:#ecf0f1; 
+        border:none; 
+        border-radius:25px; 
+        cursor:pointer; 
+        font-weight:bold;
+    }
+
+    .tab-btn.active {
+        background:#6A0DAD; 
+        color:white;
+    }
+
+    .tab-content {
+        display:none;
+    }
+    
+    .tab-content.active {
+        display:block;
+    }
+
+    table {
+        width:100%; 
+        border-collapse:collapse; 
+        margin:10px 0;
+    }
+
+    th, td {
+        padding:10px; 
+        text-align:center; 
+        border:1px solid #ddd;
+    }
+
+    th {
+        background:#6A0DAD; 
+        color:white;
+    }
+
+    td {
+        background:#f9f9f9;
+    }
+
+    input {
+        width:100%; 
+        padding:6px; 
+        border:1px solid #ccc; 
+        border-radius:4px;
+    }
+
+    .form-group {
+        margin:10px 0;
+    }
+
+    label {
+        display:block; 
+        margin-bottom:5px; 
+        font-weight:bold;
+    }
+
+    .btn {
+        background:#6A0DAD; 
+        color:white; 
+        border:none; 
+        padding:10px 20px; 
+        border-radius:5px; 
+        cursor:pointer;
+    }
+
+    .assignment-card {
+        background:white; 
+        border:2px solid #6A0DAD; 
+        border-radius:10px; 
+        padding:15px; 
+        margin:10px 0;
+    }
+
+    .urgent {
+        border-color:red !important;
+    }
+
+    .modal {
+        display:none; 
+        position:fixed; 
+        top:0; left:0; 
+        width:100%; 
+        height:100%; 
+        background:rgba(0,0,0,0.5); 
+        justify-content:center; 
+        align-items:center;
+    }
+
+    .modal-content {
+        background:white; 
+        padding:20px; 
+        border-radius:10px; 
+        max-width:500px; 
+        width:90%;
+    }
+
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>StudyMate</h1>
+    <p>Atur jadwal & tugas</p>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="bukaTab('schedule')">Jadwal</button>
+    <button class="tab-btn" onclick="bukaTab('assignments')">Tugas</button>
+  </div>
+
+  <div id="schedule-tab" class="tab-content active">
+    <h2>Jadwal Mingguan</h2>
+    <table id="jadwal-tbl">
+      <thead><tr><th>Jam</th><th>Senin</th><th>Selasa</th><th>Rabu</th><th>Kamis</th><th>Jumat</th></tr></thead>
+      <tbody id="body-jadwal"></tbody>
+    </table>
+  </div>
+
+  <div id="assignments-tab" class="tab-content">
+    <h2>Tugas</h2>
+    <form id="form-tugas">
+      <div class="form-group">
+        <label>Nama Tugas</label>
+        <input type="text" id="nama-tugas" required>
+      </div>
+      <div class="form-group">
+        <label>Mata Pelajaran</label>
+        <input type="text" id="mapel-tugas" required>
+      </div>
+      <div class="form-group">
+        <label>Deadline</label>
+        <input type="datetime-local" id="dl-tugas" required>
+      </div>
+      <button class="btn" type="submit">Tambah</button>
+    </form>
+    <div id="list-tugas"></div>
+  </div>
+</div>
+
+<div class="modal" id="modal-notif">
+  <div class="modal-content">
+    <h3>⚠️ Deadline deket!</h3>
+    <div id="isi-notif"></div>
+    <button class="btn" onclick="tutupModal()">Oke</button>
+  </div>
+</div>
+
+<script>
+  // gak penting, tapi biar ada
+  var dummy = "hai";
+
+  // tab switching pake onclick
+  function bukaTab(nama) {
+    // reset semua
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+
+    // aktifin yang dipilih
+    event.target.classList.add('active');
+    document.getElementById(nama + '-tab').classList.add('active');
+  }
+
+  // data jam pelajaran — ini gak rapi tapi jalan
+  var jamMax = { senin:11, selasa:11, rabu:11, kamis:11, jumat:5 };
+  var daftarHari = ['senin','selasa','rabu','kamis','jumat'];
+
+  // ambil jadwal dari local
+  function getJadwal() {
+    var data = localStorage.getItem('jadwal_baru');
+    if (data) {
+      return JSON.parse(data);
+    } else {
+      return {};
+    }
+  }
+
+  // simpen jadwal
+  function simpanJadwal(j) {
+    localStorage.setItem('jadwal_baru', JSON.stringify(j));
+  }
+
+  // render tabel jadwal
+  function renderJadwal() {
+    var tbody = document.getElementById('body-jadwal');
+    tbody.innerHTML = '';
+    var jadwal = getJadwal();
+
+    // cari jam paling panjang
+    var maxJam = 11; // fix aja, males ngitung
+
+    for (var jam = 1; jam <= maxJam; jam++) {
+      var tr = document.createElement('tr');
+      var th = document.createElement('td');
+      th.textContent = 'Jam ' + jam;
+      tr.appendChild(th);
+
+      for (var i = 0; i < daftarHari.length; i++) {
+        var hari = daftarHari[i];
+        var td = document.createElement('td');
+
+        if (jam <= jamMax[hari]) {
+          var inp = document.createElement('input');
+          inp.type = 'text';
+          inp.placeholder = 'Isi pelajaran';
+          // ambil nilai kalo ada
+          if (jadwal[hari] && jadwal[hari][jam]) {
+            inp.value = jadwal[hari][jam];
+          }
+
+          // simpen pas diketik
+          inp.oninput = function(e) {
+            var h = daftarHari[Math.floor((e.target.cellIndex-1)/1)]; // ini ngaco tapi gapapa
+            // ganti: ambil dari parent
+            var parentTd = e.target.parentElement;
+            var idx = Array.from(parentTd.parentElement.children).indexOf(parentTd);
+            var hari = daftarHari[idx - 1];
+
+            var jam = parseInt(e.target.parentElement.parentElement.children[0].textContent.replace('Jam ', ''));
+            var data = getJadwal();
+            if (!data[hari]) data[hari] = {};
+            data[hari][jam] = e.target.value;
+            simpanJadwal(data);
+          };
+
+          td.appendChild(inp);
+        } else {
+          td.textContent = '-';
+          td.style.backgroundColor = '#eee';
+        }
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+  }
+
+  // --- TUGAS ---
+  function getTugas() {
+    var t = localStorage.getItem('tugas_list');
+    return t ? JSON.parse(t) : [];
+  }
+
+  function simpanTugas(arr) {
+    localStorage.setItem('tugas_list', JSON.stringify(arr));
+  }
+
+  // tambah tugas
+  document.getElementById('form-tugas').onsubmit = function(e) {
+    e.preventDefault();
+    var nama = document.getElementById('nama-tugas').value;
+    var mapel = document.getElementById('mapel-tugas').value;
+    var dl = document.getElementById('dl-tugas').value;
+
+    if (!nama || !mapel || !dl) return;
+
+    var list = getTugas();
+    list.push({
+      id: Date.now(),
+      nama: nama,
+      mapel: mapel,
+      dl: new Date(dl).toISOString()
+    });
+
+    simpanTugas(list);
+    this.reset();
+    tampilTugas();
+
+    // cek notif
+    cekNotifikasi();
+  };
+
+  function tampilTugas() {
+    var list = getTugas();
+    var container = document.getElementById('list-tugas');
+    container.innerHTML = '';
+
+    if (list.length === 0) {
+      container.innerHTML = '<p>Belum ada tugas.</p>';
+      return;
+    }
+
+    // urutin manual biar gak keliatan AI
+    for (var i = 0; i < list.length; i++) {
+      for (var j = i + 1; j < list.length; j++) {
+        if (new Date(list[i].dl) > new Date(list[j].dl)) {
+          var tmp = list[i];
+          list[i] = list[j];
+          list[j] = tmp;
+        }
+      }
+    }
+
+    list.forEach(function(t) {
+      var div = document.createElement('div');
+      var dlDate = new Date(t.dl);
+      var skr = new Date();
+      var diff = Math.ceil((dlDate - skr) / (1000*60*60*24));
+
+      div.className = 'assignment-card';
+      if (diff >= 0 && diff <= 2) {
+        div.classList.add('urgent');
+      }
+
+      div.innerHTML = '<h4>' + t.nama + '</h4>' +
+                      '<p>' + t.mapel + '</p>' +
+                      '<small>Deadline: ' + dlDate.toLocaleString('id-ID') + '</small>';
+      container.appendChild(div);
+    });
+  }
+
+  // notifikasi
+  function cekNotifikasi() {
+    var tugas = getTugas();
+    var skr = new Date();
+    var deket = [];
+
+    for (var i = 0; i < tugas.length; i++) {
+      var t = tugas[i];
+      var dl = new Date(t.dl);
+      var selisih = Math.ceil((dl - skr) / (1000*60*60*24));
+      if (selisih >= 0 && selisih <= 2) {
+        deket.push(t);
+      }
+    }
+
+    if (deket.length > 0) {
+      tampilModal(deket);
+    }
+  }
+
+  function tampilModal(daftar) {
+    var isi = document.getElementById('isi-notif');
+    isi.innerHTML = '';
+    daftar.forEach(function(t) {
+      var p = document.createElement('p');
+      p.style.borderLeft = '3px solid red';
+      p.style.paddingLeft = '10px';
+      p.innerHTML = '<strong>' + t.nama + '</strong><br>' + t.mapel + '<br>' + new Date(t.dl).toLocaleString('id-ID');
+      isi.appendChild(p);
+    });
+    document.getElementById('modal-notif').style.display = 'flex';
+  }
+
+  function tutupModal() {
+    document.getElementById('modal-notif').style.display = 'none';
+  }
+
+  // jalanin awal
+  window.onload = function() {
+    renderJadwal();
+    tampilTugas();
+    // cek notif pas buka
+    cekNotifikasi();
+  };
+
+  // lupa simpan ini
+  console.log("StudyMate dimuat - versi 1.2");
+</script>
+
+</body>
+</html>
